@@ -42,6 +42,7 @@ with install_import_hook(
     from src.global_cfg import set_cfg
     from src.model.decoder import get_decoder
     from src.model.encoder import get_encoder
+    from src.model.gaussian_export import export_gaussians
     from src.model.model_wrapper import ModelWrapper
 
 from src.visualization.camera_trajectory.interpolation import (
@@ -52,6 +53,43 @@ from src.visualization.camera_trajectory.interpolation import (
 
 def cyan(text: str) -> str:
     return f"{Fore.CYAN}{text}{Fore.RESET}"
+
+
+def export_gaussians_if_enabled(
+    gaussians,
+    output_prefix: Path,
+    cfg,
+    scene_id: str,
+    context_indices: Tensor,
+    context_extrinsics: Tensor,
+    mode: str,
+):
+    if not cfg.predict.export_gaussians:
+        return
+
+    export_metadata = {
+        "scene": scene_id,
+        "dataset": cfg.dataset.name,
+        "mode": mode,
+        "context_indices": [
+            int(x) for x in context_indices.detach().cpu().tolist()
+        ],
+        "context_extrinsics": context_extrinsics.detach().cpu().tolist(),
+        "image_shape": list(cfg.dataset.image_shape),
+        "note": (
+            "PLY exports may be normalized for viewer convenience. "
+            "Raw .pt exports preserve PanSplat coordinates and full harmonics."
+        ),
+    }
+    export_gaussians(
+        gaussians,
+        output_prefix,
+        list(cfg.predict.export_formats),
+        metadata=export_metadata,
+        sh_degree=cfg.predict.export_sh_degree,
+        viewer_transform=cfg.predict.export_viewer_transform,
+        min_opacity=cfg.predict.export_min_opacity,
+    )
 
 
 @hydra.main(
@@ -147,6 +185,16 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
         context_indices = batch["context"]["index"][0]
         frame_str = "_".join([str(x.item()) for x in context_indices])
         context_images = batch["context"]["image"][0].cpu()
+        scene_output_dir = output_dir / f"{scene_id}-{frame_str}"
+        export_gaussians_if_enabled(
+            gaussians_prob,
+            scene_output_dir / "gaussians",
+            cfg,
+            scene_id,
+            context_indices,
+            context_extrinsics[0],
+            "predict",
+        )
         del batch
 
         # save context images
@@ -154,7 +202,7 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
             context_image = (context_image.clip(min=0, max=1) * 255).type(torch.uint8).cpu().numpy()
             context_image = rearrange(context_image, "c h w -> h w c")
             context_image = Image.fromarray(context_image)
-            output_file = output_dir / f"{scene_id}-{frame_str}/context_{idx}.png"
+            output_file = scene_output_dir / f"context_{idx}.png"
             output_file.parent.mkdir(exist_ok=True, parents=True)
             context_image.save(output_file)
 
@@ -171,7 +219,7 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
             gaussians_prob, extrinsics, n, f, None, context_extrinsics=context_extrinsics
         )
         output_frame = output_prob['color'][0, 0]
-        output_file = output_dir / f"{scene_id}-{frame_str}/middle.png"
+        output_file = scene_output_dir / "middle.png"
         output_frame = (output_frame.clip(min=0, max=1) * 255).type(torch.uint8).cpu().numpy()
         output_frame = rearrange(output_frame, "c h w -> h w c")
         output_frame = Image.fromarray(output_frame)
@@ -218,7 +266,7 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
         render_video_generic(
             wobble_trajectory_fn,
             args["num_render_frames"],
-            output_dir / f"{scene_id}-{frame_str}/wobble"
+            scene_output_dir / "wobble"
         )
 
         def interpolate_trajectory_fn(t):
@@ -232,7 +280,7 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
         render_video_generic(
             interpolate_trajectory_fn,
             args["num_render_frames"],
-            output_dir / f"{scene_id}-{frame_str}/interpolate"
+            scene_output_dir / "interpolate"
         )
 
         del gaussians_prob, near, far, context_extrinsics
@@ -373,7 +421,18 @@ def render_video(args, model_wrapper, cfg, output_dir, fps):
         near = repeat(batch["context"]["near"][:, 0], "b -> b v", v=num_frames)
         far = repeat(batch["context"]["far"][:, 0], "b -> b v", v=num_frames)
         context_extrinsics = batch["context"]["extrinsics"]
+        context_indices_batch = batch["context"]["index"][0]
         context_images = batch["context"]["image"].cpu()
+        frame_str = "_".join([str(x.item()) for x in context_indices_batch])
+        export_gaussians_if_enabled(
+            gaussians_prob,
+            output_dir / f"gaussians_{frame_str}",
+            cfg,
+            scene_id,
+            context_indices_batch,
+            context_extrinsics[0],
+            "sequence",
+        )
         del batch
         output_prob = model_wrapper.decoder.render_pano(
             gaussians_prob, target_extrinsic, near, far, context_extrinsics=context_extrinsics, cpu=True

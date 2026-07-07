@@ -62,6 +62,11 @@ val:
 predict:
   extended_visualization: true
   save_image: true
+  export_gaussians: false
+  export_formats: [ply, raw]
+  export_sh_degree: 3
+  export_viewer_transform: true
+  export_min_opacity: null
 
 seed: 111123
 

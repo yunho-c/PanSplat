@@ -75,6 +75,11 @@ class ValCfg:
 class PredictCfg:
     extended_visualization: bool
     save_image: bool
+    export_gaussians: bool
+    export_formats: list[str]
+    export_sh_degree: int | None
+    export_viewer_transform: bool
+    export_min_opacity: float | None
 
 
 @runtime_checkable

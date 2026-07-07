@@ -237,6 +237,22 @@ metadata conversion helper, and inference commands. The important requirement is
 that each panorama must have a camera-to-world pose; ordinary perspective street
 photos are not enough.
 
+### Export 3D Gaussian splats
+
+The demo can also export the predicted Gaussian representation as 3DGS PLY and
+raw PanSplat tensors:
+
+```bash
+python -m src.paper.demo +experiment=pansplat-512-360loc \
+  ++model.weights_path=logs/ls933m5x/checkpoints/last.ckpt \
+  mode=predict dataset=streetview \
+  predict.export_gaussians=true \
+  predict.export_formats='[ply,raw]'
+```
+
+See [docs/gaussian_export.md](docs/gaussian_export.md) for SuperSplat/PlayCanvas
+usage notes and format details.
+
 ## 📈 Reproducing the Results
 
 ### MVSplat Baseline
