@@ -228,6 +228,15 @@ Example output:
 
 For more example outputs, please view the [Short Video](https://youtu.be/R3qIzL77ZSc) | [Full Video](https://youtu.be/77G9AQkweg0) | [Interactive Demo](https://youtu.be/9bKZA2zxAbw).
 
+### Use Street View or Mapillary-style panoramas
+
+For ordered 360-degree panorama images extracted from Google Street View,
+Mapillary, or a similar street-level source, use the `streetview` dataset
+adapter. See [docs/streetview.md](docs/streetview.md) for the required layout,
+metadata conversion helper, and inference commands. The important requirement is
+that each panorama must have a camera-to-world pose; ordinary perspective street
+photos are not enough.
+
 ## 📈 Reproducing the Results
 
 ### MVSplat Baseline
