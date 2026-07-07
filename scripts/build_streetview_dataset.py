@@ -142,8 +142,8 @@ def rotation_from_heading(row: dict[str, Any]) -> np.ndarray:
 
     forward = np.array([math.sin(heading), 0.0, math.cos(heading)], dtype=np.float32)
     right = np.array([math.cos(heading), 0.0, -math.sin(heading)], dtype=np.float32)
-    down = np.array([0.0, -1.0, 0.0], dtype=np.float32)
-    base = np.stack([right, down, forward], axis=1)
+    up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    base = np.stack([right, up, forward], axis=1)
 
     cx, sx = math.cos(pitch), math.sin(pitch)
     cy, sy = math.cos(roll), math.sin(roll)
