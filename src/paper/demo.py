@@ -185,6 +185,11 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
         context_indices = batch["context"]["index"][0]
         frame_str = "_".join([str(x.item()) for x in context_indices])
         context_images = batch["context"]["image"][0].cpu()
+        target = None
+        if "target" in batch:
+            target = apply_to_collection(
+                batch["target"], Tensor, lambda x: x.to(device)
+            )
         scene_output_dir = output_dir / f"{scene_id}-{frame_str}"
         export_gaussians_if_enabled(
             gaussians_prob,
@@ -195,8 +200,6 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
             context_extrinsics[0],
             "predict",
         )
-        del batch
-
         # save context images
         for context_image, idx in zip(context_images, context_indices):
             context_image = (context_image.clip(min=0, max=1) * 255).type(torch.uint8).cpu().numpy()
@@ -224,6 +227,33 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
         output_frame = rearrange(output_frame, "c h w -> h w c")
         output_frame = Image.fromarray(output_frame)
         output_frame.save(output_file)
+
+        # Render the explicitly sampled target pose as well.  Unlike the
+        # convenience middle frame, this is suitable for held-out metrics when
+        # camera motion is not uniformly spaced.
+        if target is not None:
+            target_output = model_wrapper.decoder.render_pano(
+                gaussians_prob,
+                target["extrinsics"],
+                target["near"],
+                target["far"],
+                None,
+                context_extrinsics=context_extrinsics,
+            )["color"][0]
+            for predicted, ground_truth, target_index in zip(
+                target_output, target["image"][0], target["index"][0]
+            ):
+                for image_tensor, suffix in (
+                    (predicted, "pred"),
+                    (ground_truth, "gt"),
+                ):
+                    image_array = (
+                        image_tensor.clip(min=0, max=1) * 255
+                    ).type(torch.uint8).cpu().numpy()
+                    image_array = rearrange(image_array, "c h w -> h w c")
+                    Image.fromarray(image_array).save(
+                        scene_output_dir / f"target_{int(target_index)}_{suffix}.png"
+                    )
 
         def render_video_generic(trajectory_fn, num_frames, output_file):
             t = torch.linspace(0, 1, num_frames, device=device)
@@ -283,7 +313,7 @@ def predict(args, model_wrapper, cfg, output_dir, fps):
             scene_output_dir / "interpolate"
         )
 
-        del gaussians_prob, near, far, context_extrinsics
+        del batch, target, gaussians_prob, near, far, context_extrinsics
         torch.cuda.empty_cache()
 
 

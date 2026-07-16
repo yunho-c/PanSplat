@@ -23,11 +23,13 @@ class ViewSamplerArbitrary(ViewSampler[ViewSamplerArbitraryCfg]):
         scene: str,
         extrinsics: Float[Tensor, "view 4 4"],
         device: torch.device = torch.device("cpu"),
+        i: int | None = None,
     ) -> tuple[
         Int64[Tensor, " context_view"],  # indices for context views
         Int64[Tensor, " target_view"],  # indices for target views
     ]:
         """Arbitrarily sample context and target views."""
+        del scene, i
         num_views, _, _ = extrinsics.shape
 
         index_context = torch.randint(
